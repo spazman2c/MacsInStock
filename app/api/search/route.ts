@@ -1,58 +1,41 @@
 import { NextResponse } from "next/server";
-import { getCurrentMacCatalog, getPickupAvailability } from "@/lib/apple";
+import { getCurrentMacCatalog, getPickupAvailability, type StoreAvailability } from "@/lib/apple";
+import { normalizeZip, productFamilies } from "@/lib/catalog";
 
 export const dynamic = "force-dynamic";
-
-function normalizeZip(value: string) {
-  const match = value.trim().match(/^(\d{5})(?:[-\s]?\d{4})?$/);
-  return match?.[1];
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const zip = normalizeZip(searchParams.get("zip") ?? "");
+  if (!zip) return NextResponse.json({ error: "Enter a valid US ZIP code." }, { status: 400 });
 
-  if (!zip) {
-    return NextResponse.json({ error: "Enter a valid US ZIP code." }, { status: 400 });
-  }
+  const slug = searchParams.get("family");
+  const family = productFamilies.find((product) => product.slug === slug);
+  if (slug && !family) return NextResponse.json({ error: "Unknown product family." }, { status: 404 });
 
   try {
-    const { models, filterOptions } = await getCurrentMacCatalog();
-    const checkablePartNumbers = [
-      ...new Set(models.map((model) => model.partNumber).filter((partNumber): partNumber is string => Boolean(partNumber))),
-    ];
-    let availabilityLookup: Awaited<ReturnType<typeof getPickupAvailability>> = {
-      results: [],
-      locationError: undefined,
-    };
-
-    try {
-      availabilityLookup = await getPickupAvailability(zip, checkablePartNumbers);
-    } catch (availabilityError) {
-      const detail = availabilityError instanceof Error ? availabilityError.message : "Apple pickup lookup failed.";
-      availabilityLookup.locationError = `Apple pickup is temporarily unavailable for this ZIP. ${detail}`;
+    const { models, filterOptions, missingFamilies } = await getCurrentMacCatalog(family?.name);
+    const checkableParts = [...new Set(models.flatMap((model) => model.partNumber ?? []))];
+    const { results, locationError, incomplete } = await getPickupAvailability(zip, checkableParts);
+    const storesByPart = new Map<string, StoreAvailability[]>();
+    for (const store of results) {
+      const stores = storesByPart.get(store.partNumber) ?? [];
+      stores.push(store);
+      storesByPart.set(store.partNumber, stores);
     }
-
-    const availability = availabilityLookup.results;
-
-    const storesByPart = availability.reduce<Record<string, typeof availability>>((acc, store) => {
-      acc[store.partNumber] ??= [];
-      acc[store.partNumber].push(store);
-      return acc;
-    }, {});
 
     return NextResponse.json({
       zip,
       checkedAt: new Date().toISOString(),
       filterOptions,
-      availabilityError: availabilityLookup.locationError,
+      missingFamilies,
+      availabilityError: locationError ?? (incomplete ? "Some Apple Store pickup quotes could not be retrieved. Try checking again." : undefined),
       models: models.map((model) => ({
         ...model,
-        stores: model.partNumber ? (storesByPart[model.partNumber] ?? []) : [],
+        stores: model.partNumber ? storesByPart.get(model.partNumber) ?? [] : [],
       })),
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Apple availability lookup failed.";
-    return NextResponse.json({ error: message }, { status: 502 });
+  } catch {
+    return NextResponse.json({ error: "Apple’s product catalog is temporarily unavailable." }, { status: 502 });
   }
 }

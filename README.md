@@ -1,38 +1,27 @@
 # Macs In Stock
 
-A small Next.js app that checks Apple Store pickup availability by ZIP code for current MacBook Pro, MacBook Pro PROLED, Mac Studio, Mac mini, and iPhone Duo configurations.
-
-## How it works
-
-- Fetches Apple buy pages server-side, including the separate PROLED XDR catalog, and parses current model part numbers.
-- Includes all PROLED sizes, finishes, display glass options, and supported chip, memory, and storage combinations (up to 128GB and 16TB).
-- Includes every iPhone Duo finish, storage capacity, and carrier purchase option from Apple’s US catalog. Carrier options share hardware pickup quotes; activation is confirmed on Apple’s site.
-- Calls Apple's pickup JSON endpoint in real time for the entered ZIP code.
-- Displays nearby store pickup quotes and highlights models available today.
-
-Customized CTO builds usually do not have stable public pickup part numbers, so customized variants are listed as NO PICKUP and link to their Apple configuration; pickup is checked for configurations Apple exposes with retail part numbers.
+A Next.js inventory browser for the U.S. Apple Store. It covers new MacBook Pro, MacBook Pro with PROLED XDR, Mac mini, Mac Studio, and iPhone Duo configurations, plus the Macs and displays in Apple’s refurbished catalog.
 
 ## Run locally
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Open the local URL printed by Next.js.
+## Inventory behavior
 
-## Publish
+- The home page and product family pages render the public catalog before a ZIP lookup. The catalog refreshes hourly, and an individual Apple product feed failure leaves the other families available.
+- Pickup quotes come from Apple after entering a U.S. ZIP code. Requests are batched by hardware part number. Carrier purchase options for the same iPhone share a hardware quote.
+- Custom builds appear in the catalog as **Custom order**. Apple shows fulfillment options when you configure the product. **Pickup unknown** indicates that Apple did not return a usable quote.
+- Saving a ZIP enables one-minute checks on the open pickup page. The refurbished page checks every minute while open. Stock alerts use the row’s bell and play in the browser.
+- The optional **Last stocked** column is available from the Columns menu. It records successful observations on this device, keyed by part number and ZIP for pickup and by listing for refurbished products. Clearing local storage clears the observations.
 
-This app is ready for Vercel or any host that supports Next.js app routes.
+## Production
 
 ```bash
 npm run build
+npm start
 ```
 
-Deploy the repository and keep the `/api/search` route server-side; the Apple lookup should not run directly from the browser.
-
-## Stock history
-
-Both inventory tables include a sortable **Last stocked** column. It records the last successful observation of availability in this browser, persists in local storage across reloads, and keeps pickup history separate by ZIP and retail part number. Carrier options for the same iPhone share hardware history. Refurbished shipping history is tracked separately. Unavailable products and failed checks preserve prior timestamps; custom configurations without pickup SKUs show **Not tracked**. Products without an observation show **Not observed**.
-
-Apple does not supply historical restock dates. History starts with checks made on this device, and is not shared between visitors or devices. A shared historical feed would require persistent server storage and scheduled stock checks. Clearing browser storage clears history; storage restrictions can prevent it from persisting. The most recent 10,000 product/area observations are retained.
+The app needs a Next.js host with server routes for Apple catalog and stock requests. The production canonical origin is set in `lib/site.ts`. Product family and guide URLs automatically appear in `/sitemap.xml`. Edit guide content in `lib/guides.ts`.

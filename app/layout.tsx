@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { SiteFooter } from "@/components/site-chrome";
+import { siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Macs In Stock",
-  description: "Check local Apple Store pickup availability for MacBook Pro, MacBook Pro PROLED, Mac Studio, Mac mini, and iPhone Duo.",
+  metadataBase: siteUrl,
+  title: { default: siteName, template: `%s | ${siteName}` },
+  applicationName: siteName,
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -21,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           `}
         </Script>
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

@@ -2,48 +2,27 @@
 
 import type { Table } from "@tanstack/react-table";
 
-export function DataTablePagination<TData>({
-  table,
-  pageSizeOptions = [10, 25, 50, 100],
-}: {
-  table: Table<TData>;
-  pageSizeOptions?: number[];
-}) {
-  const pagination = table.getState().pagination;
-  const pageCount = table.getPageCount();
+const sizes = [15, 25, 50, 100];
 
-  const totalRows = table.getFilteredRowModel().rows.length;
-  if (totalRows <= 10) return null;
+export function DataTablePagination<TData>({ table }: { table: Table<TData> }) {
+  const { pageIndex, pageSize } = table.getState().pagination;
+  const total = table.getFilteredRowModel().rows.length;
+  const pageCount = table.getPageCount();
+  if (total <= sizes[0]) return null;
+  const sizeOptions = new Set([...sizes.filter((size) => size < total), pageSize, total]);
 
   return (
-    <div className="dicePagination">
-      <span>
-        Page {pagination.pageIndex + 1} of {pageCount}
-      </span>
-      <label>
-        Show
-        <select value={pagination.pageSize} onChange={(event) => table.setPageSize(Number(event.target.value))}>
-          {pageSizeOptions.map((pageSize) => (
-            <option key={pageSize} value={pageSize}>
-              {pageSize}
-            </option>
-          ))}
-          <option value={Math.max(totalRows, 1)}>All {totalRows}</option>
+    <div className="tablePagination">
+      <span>{pageIndex * pageSize + 1}–{Math.min((pageIndex + 1) * pageSize, total)} of {total.toLocaleString("en-US")}</span>
+      <label>Rows
+        <select value={pageSize} onChange={(event) => table.setPageSize(Number(event.target.value))}>
+          {[...sizeOptions].sort((a, b) => a - b).map((size) => <option key={size} value={size}>{size === total ? "All" : size}</option>)}
         </select>
       </label>
-      <div className="dicePaginationButtons">
-        <button type="button" className="secondaryButton" onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()}>
-          First
-        </button>
-        <button type="button" className="secondaryButton" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-          Prev
-        </button>
-        <button type="button" className="secondaryButton" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-          Next
-        </button>
-        <button type="button" className="secondaryButton" onClick={() => table.setPageIndex(pageCount - 1)} disabled={!table.getCanNextPage()}>
-          Last
-        </button>
+      <div className="paginationButtons">
+        <button type="button" className="secondaryButton" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Previous</button>
+        <span>Page {pageIndex + 1} of {pageCount}</span>
+        <button type="button" className="secondaryButton" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>Next</button>
       </div>
     </div>
   );

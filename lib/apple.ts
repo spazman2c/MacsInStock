@@ -1,3 +1,5 @@
+import { productFamilies } from "./catalog";
+
 export type MacFamily = "MacBook Pro" | "MacBook Pro PROLED" | "Mac Studio" | "Mac mini" | "iPhone Duo";
 
 export type ModelFilters = {
@@ -62,14 +64,6 @@ export type DeliveryAvailability = {
   buyable: boolean;
   available: boolean;
 };
-
-const PRODUCT_PAGES: Array<{ family: MacFamily; url: string }> = [
-  { family: "MacBook Pro", url: "https://www.apple.com/shop/buy-mac/macbook-pro" },
-  { family: "MacBook Pro PROLED", url: "https://www.apple.com/shop/buy-mac/macbook-pro-proled-xdr" },
-  { family: "Mac Studio", url: "https://www.apple.com/shop/buy-mac/mac-studio" },
-  { family: "Mac mini", url: "https://www.apple.com/shop/buy-mac/mac-mini" },
-  { family: "iPhone Duo", url: "https://www.apple.com/shop/buy-iphone/iphone-duo" },
-];
 
 const HEADERS = {
   "user-agent":
@@ -223,39 +217,6 @@ function filtersFromDimensions(data: ProductSelectionData, dimensions: Record<st
   };
 }
 
-function standardMemoryFor(family: MacFamily, chip?: string, cpuGpu?: string) {
-  if (!chip) return undefined;
-  if (family === "Mac Studio") {
-    if (chip.includes("M3 Ultra")) return "96GB";
-    if (chip.includes("M4 Max")) return "36GB";
-  }
-  if (family === "Mac mini") {
-    if (chip.includes("M4 Pro")) return "24GB";
-    if (chip.includes("M4 chip")) return "16GB";
-  }
-  if (family === "MacBook Pro PROLED") {
-    if (chip.includes("M5 Pro")) return "24GB";
-    if (cpuGpu?.includes("32-core GPU")) return "36GB";
-    if (cpuGpu?.includes("40-core GPU")) return "48GB";
-    return undefined;
-  }
-  if (family !== "MacBook Pro") return undefined;
-  if (!cpuGpu) return undefined;
-  if (chip.includes("M5 chip")) return "16GB";
-  if (cpuGpu.includes("M5 Pro")) return "24GB";
-  if (cpuGpu.includes("18-core CPU, 32-core GPU")) return "36GB";
-  if (cpuGpu.includes("18-core CPU, 40-core GPU")) return "48GB";
-  return undefined;
-}
-
-function standardStorageFor(family: MacFamily, chip?: string) {
-  if (family === "MacBook Pro PROLED") return chip?.includes("Max") ? "2TB" : "1TB";
-  if (family === "Mac Studio" && chip?.includes("M3 Ultra")) return "1TB";
-  if (family === "MacBook Pro" && chip?.includes("M5 Max")) return "1TB";
-  if (family === "MacBook Pro" || family === "Mac Studio" || family === "Mac mini") return "512GB";
-  return undefined;
-}
-
 function configuredPathSegment(filters: ModelFilters) {
   const pieces = [
     filters.size,
@@ -272,47 +233,58 @@ function configuredPathSegment(filters: ModelFilters) {
     .join(" ")
     .toLowerCase()
     .replace(/cpu,\s*/g, "cpu ")
-    .replace(/gpu/g, "gpu")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
 
-function configuredBuyUrl(url: string, family: MacFamily, titleSpecs: string[], filters: ModelFilters) {
+function configuredBuyUrl(url: string, family: MacFamily, filters: ModelFilters) {
+  if (family === "Mac Studio" || family === "Mac mini") return url;
   const pathSegment = configuredPathSegment(filters);
-  const params = new URLSearchParams({ model: family, spec: titleSpecs.join(", ") });
-  return pathSegment ? `${url}/${pathSegment}?${params.toString()}` : `${url}?${params.toString()}`;
+  return pathSegment ? `${url}/${pathSegment}` : url;
 }
 
 function configuredDeliveryKey(partNumber: string, optionPartNumbers: string[]) {
   return `${partNumber}${[...optionPartNumbers].sort().join("")}`;
 }
 
-// PROLED limits differ by GPU tier, even within the same chip family.
-// https://www.apple.com/macbook-pro/proled-xdr-display/specs/
-function memoryOptionsFor(family: MacFamily, chip?: string, cpuGpu?: string) {
-  if (family === "MacBook Pro PROLED") {
+// Apple publishes available upgrade tiers by chip and GPU in each Mac's technical specifications.
+function capacityOptions(family: MacFamily, chip?: string, cpuGpu?: string) {
+  if (family === "Mac Studio") {
+    if (chip?.includes("Ultra")) {
+      const memory = cpuGpu?.includes("80-core GPU") ? ["96GB", "256GB", "512GB"] : ["96GB"];
+      return { memory, storage: ["1TB", "2TB", "4TB", "8TB", "16TB"] };
+    }
+    if (chip?.includes("Max")) {
+      const memory = cpuGpu?.includes("40-core GPU") ? ["48GB", "64GB", "128GB"] : ["36GB"];
+      return { memory, storage: ["512GB", "1TB", "2TB", "4TB", "8TB"] };
+    }
+  }
+
+  if (family === "Mac mini") {
+    if (chip?.includes("Pro")) {
+      return { memory: ["24GB", "48GB", "64GB"], storage: ["512GB", "1TB", "2TB", "4TB", "8TB"] };
+    }
+    if (chip?.includes("M6 chip")) {
+      return { memory: ["16GB", "24GB", "32GB"], storage: ["512GB", "1TB", "2TB"] };
+    }
+  }
+
+  if (family === "MacBook Pro" || family === "MacBook Pro PROLED") {
     if (chip?.includes("M5 Pro")) {
-      return cpuGpu?.includes("20-core GPU") ? ["24GB", "48GB", "64GB"] : ["24GB", "48GB"];
+      const memory = cpuGpu?.includes("20-core GPU") ? ["24GB", "48GB", "64GB"] : ["24GB", "48GB"];
+      return { memory, storage: ["1TB", "2TB", "4TB"] };
     }
     if (chip?.includes("M5 Max")) {
-      return cpuGpu?.includes("40-core GPU") ? ["48GB", "64GB", "128GB"] : ["36GB"];
+      const memory = cpuGpu?.includes("40-core GPU") ? ["48GB", "64GB", "128GB"] : ["36GB"];
+      const storage = family === "MacBook Pro PROLED" ? ["2TB", "4TB", "8TB", "16TB"] : ["2TB", "4TB", "8TB"];
+      return { memory, storage };
     }
-    return [undefined];
+    if (chip?.includes("M6 chip")) {
+      return { memory: ["16GB", "24GB", "32GB"], storage: ["512GB", "1TB", "2TB", "4TB"] };
+    }
   }
-  if (family !== "MacBook Pro") return [standardMemoryFor(family, chip)];
-  if (!chip) return [undefined];
-  if (chip.includes("M5 chip")) return ["16GB", "24GB", "32GB"];
-  if (chip.includes("M5 Pro")) return ["24GB", "48GB"];
-  if (chip.includes("M5 Max")) return ["36GB", "48GB", "64GB", "128GB"];
-  return [undefined];
-}
 
-function storageOptionsFor(family: MacFamily, chip?: string) {
-  if (family === "MacBook Pro PROLED") {
-    return chip?.includes("Max") ? ["2TB", "4TB", "8TB", "16TB"] : ["1TB", "2TB", "4TB"];
-  }
-  if (family !== "MacBook Pro") return [standardStorageFor(family, chip)];
-  return ["512GB", "1TB", "2TB", "4TB", "8TB"];
+  return { memory: [], storage: [] };
 }
 
 function priceFor(data: ProductSelectionData, priceKey?: string) {
@@ -386,95 +358,48 @@ function pushOption(target: string[], value?: string) {
   if (value) target.push(value);
 }
 
-function optionValues(data: ProductSelectionData, key: string) {
-  const source = data.mainDisplayValues?.[key] ?? data.configDisplayValues?.[key];
-  if (!source) return [];
-  const order = Array.isArray(source.variantOrder) ? (source.variantOrder as string[]) : Object.keys(source);
-  return order.filter((value) => value !== "variantOrder").map((value) => labelFor(data, key, value));
-}
-
 async function fetchProductPage(url: string) {
   const response = await fetch(url, {
     headers: HEADERS,
     next: { revalidate: 60 * 60 },
+    signal: AbortSignal.timeout(8_000),
   });
 
   if (!response.ok) throw new Error(`Apple product page returned ${response.status}`);
   return response.text();
 }
 
-export async function getCurrentMacCatalog(): Promise<{ models: MacModel[]; filterOptions: FilterOptions }> {
-  const pages = await Promise.all(
-    PRODUCT_PAGES.map(async (page) => ({
-      ...page,
-      html: await fetchProductPage(page.url),
-    })),
-  );
+export type MacCatalog = {
+  models: MacModel[];
+  filterOptions: FilterOptions;
+  missingFamilies: MacFamily[];
+};
 
-  const models = pages.flatMap(({ family, url, html }) => {
-    if (family === "iPhone Duo") return iphoneModelsFromPage(html, url);
-    const data = JSON.parse(extractBalancedObject(html, "productSelectionData:")) as ProductSelectionData;
+export type CatalogListing = Pick<MacModel, "id" | "family" | "partNumber" | "title" | "price" | "buyUrl" | "filters" | "checkable">;
+export type InventoryCatalog = Omit<MacCatalog, "models"> & { models: CatalogListing[] };
 
-    return data.products
-      .filter((product) => !product.isComingSoon)
-      .flatMap((product, index) => {
-        const dimensions = product.dimensions ?? {};
-        const baseFilters = filtersFromDimensions(data, dimensions);
-        const standardMemory = standardMemoryFor(family, baseFilters.chip, baseFilters.cpuGpu);
-        const standardStorage = standardStorageFor(family, baseFilters.chip);
-        const variants: MacModel[] = [];
+export async function getInventoryCatalog(family?: MacFamily): Promise<InventoryCatalog> {
+  const catalog = await getCurrentMacCatalog(family);
+  return {
+    ...catalog,
+    models: catalog.models.map(({ id, family, partNumber, title, price, buyUrl, filters, checkable }) =>
+      ({ id, family, partNumber, title, price, buyUrl, filters, checkable })),
+  };
+}
 
-        for (const memory of memoryOptionsFor(family, baseFilters.chip, baseFilters.cpuGpu)) {
-          for (const storage of storageOptionsFor(family, baseFilters.chip)) {
-            const isStandardConfig = memory === standardMemory && storage === standardStorage;
-            const partNumber = isStandardConfig ? (product.btrOrFdPartNumber ?? undefined) : undefined;
-            const configuredPartNumber = product.aosContainerPartNumber;
-            const configurationParts = product.productConfiguration ?? {};
-            const optionPartNumbers = Object.values(configurationParts).filter(Boolean).sort();
-            const filters = { ...baseFilters, memory, storage };
-            const titleSpecs = [
-              filters.finish,
-              filters.chip,
-              filters.cpuGpu,
-              filters.memory,
-              filters.storage,
-              filters.display,
-              filters.size,
-            ].filter((spec): spec is string => Boolean(spec));
-            const id = partNumber ?? `${family}-${product.priceKey ?? index}-${memory ?? "base"}-${storage ?? "base"}`;
-            const searchableText = [
-              family,
-              ...(family === "MacBook Pro PROLED" ? ["MacBook Pro with PROLED XDR Display OLED touchscreen"] : []),
-              partNumber,
-              configuredPartNumber,
-              product.priceKey,
-              ...titleSpecs,
-            ].join(" ").toLowerCase();
-
-            variants.push({
-              id,
-              family,
-              partNumber,
-              configuredPartNumber,
-              optionPartNumbers,
-              configurationParts,
-              availabilitySource: partNumber ? "exact" : configuredPartNumber ? "configured" : "none",
-              title: `${family} ${titleSpecs.join(", ")}`,
-              price: priceFor(data, product.priceKey),
-              buyUrl: partNumber
-                ? `${url}?product=${encodeURIComponent(partNumber)}`
-                : configuredBuyUrl(url, family, titleSpecs, filters),
-              specs: titleSpecs,
-              filters,
-              searchableText,
-              checkable: Boolean(partNumber),
-            });
-          }
-        }
-
-        return variants;
-      });
-  });
+export async function getCurrentMacCatalog(family?: MacFamily): Promise<MacCatalog> {
+  const families = productFamilies.filter((product) => !family || product.name === family);
+  const pages = await Promise.allSettled(families.map(async ({ name, applePath }) => {
+    const url = `https://www.apple.com${applePath}`;
+    const html = await fetchProductPage(url);
+    return name === "iPhone Duo" ? iphoneModelsFromPage(html, url) : macModelsFromPage(html, url, name);
+  }));
+  const missingFamilies = families.filter((_, index) => {
+    const page = pages[index];
+    return page.status === "rejected" || !page.value.length;
+  }).map(({ name }) => name);
+  const models = pages.flatMap((page) => page.status === "fulfilled" ? page.value : []);
+  if (!models.length) throw new Error("Apple’s product catalog is temporarily unavailable.");
 
   const options = models.reduce<FilterOptions>(
     (acc, model) => {
@@ -498,7 +423,7 @@ export async function getCurrentMacCatalog(): Promise<{ models: MacModel[]; filt
       return acc;
     },
     {
-      families: PRODUCT_PAGES.map((page) => page.family),
+      families: families.map(({ name }) => name),
       chips: {},
       cpuGpu: {},
       sizes: {},
@@ -512,6 +437,7 @@ export async function getCurrentMacCatalog(): Promise<{ models: MacModel[]; filt
 
   return {
     models,
+    missingFamilies,
     filterOptions: {
       ...options,
       carriers: Object.fromEntries(Object.entries(options.carriers).map(([family, values]) => [family, ordered(values, "carriers")])),
@@ -524,6 +450,56 @@ export async function getCurrentMacCatalog(): Promise<{ models: MacModel[]; filt
       storage: Object.fromEntries(Object.entries(options.storage).map(([family, values]) => [family, ordered(values, "storage")])),
     },
   };
+}
+
+function macModelsFromPage(html: string, url: string, family: MacFamily): MacModel[] {
+  const data = JSON.parse(extractBalancedObject(html, "productSelectionData:")) as ProductSelectionData;
+  const models = new Map<string, MacModel>();
+
+  for (const product of data.products.filter((item) => !item.isComingSoon)) {
+    const base = filtersFromDimensions(data, product.dimensions ?? {});
+    const options = capacityOptions(family, base.chip, base.cpuGpu);
+    // Keep any new retail SKUs even when their memory/storage tiers are still unknown.
+    const memories = options.memory.length ? options.memory : [undefined];
+    const capacities = options.storage.length ? options.storage : [undefined];
+    const configurationParts = product.productConfiguration ?? {};
+    const optionPartNumbers = Object.values(configurationParts).filter(Boolean).sort();
+
+    for (const memory of memories) {
+      for (const storage of capacities) {
+        const baseConfig = memory === memories[0] && storage === capacities[0];
+        const partNumber = baseConfig ? product.btrOrFdPartNumber ?? undefined : undefined;
+        const configuredPartNumber = product.aosContainerPartNumber;
+        const filters = { ...base, memory, storage };
+        const specs = [filters.finish, filters.chip, filters.cpuGpu, memory, storage, filters.display, filters.size]
+          .filter((spec): spec is string => Boolean(spec));
+        const id = partNumber ?? `${family}-${product.priceKey ?? configuredPartNumber}-${memory ?? "base"}-${storage ?? "base"}`;
+        const buyUrl = partNumber
+          ? `${url}?product=${encodeURIComponent(partNumber)}`
+          : configuredBuyUrl(url, family, filters);
+        models.set(id, {
+          id,
+          family,
+          partNumber,
+          configuredPartNumber,
+          optionPartNumbers,
+          configurationParts,
+          availabilitySource: partNumber ? "exact" : configuredPartNumber ? "configured" : "none",
+          title: `${family} ${specs.join(", ")}`,
+          price: baseConfig ? priceFor(data, product.priceKey) : undefined,
+          buyUrl,
+          specs,
+          filters,
+          searchableText: [family, partNumber, configuredPartNumber, product.priceKey, ...specs].join(" ").toLowerCase(),
+          checkable: Boolean(partNumber),
+        });
+      }
+    }
+  }
+
+  // Apple can provide both a custom and a retail base configuration for the same specs.
+  const retailTitles = new Set([...models.values()].filter((model) => model.checkable).map(({ title }) => title));
+  return [...models.values()].filter((model) => model.checkable || !retailTitles.has(model.title));
 }
 
 function selectedOptionPartsFromPage(html: string) {
@@ -688,6 +664,22 @@ export async function getCurrentMacModels(): Promise<MacModel[]> {
 }
 
 export async function getPickupAvailability(zip: string, partNumbers: string[]) {
+  // Apple returns quotes for at most 20 part numbers per request.
+  const batches: string[][] = [];
+  for (let index = 0; index < partNumbers.length; index += 20) {
+    batches.push(partNumbers.slice(index, index + 20));
+  }
+  const responses = await Promise.allSettled(batches.map((batch) => getPickupBatch(zip, batch)));
+  const results = responses.flatMap((response) => response.status === "fulfilled" ? response.value.results : []);
+  const locationError = responses.find((response) => response.status === "fulfilled" && response.value.locationError);
+  return {
+    results,
+    locationError: locationError?.status === "fulfilled" ? locationError.value.locationError : undefined,
+    incomplete: responses.some((response) => response.status === "rejected"),
+  };
+}
+
+async function getPickupBatch(zip: string, partNumbers: string[]) {
   const params = new URLSearchParams({ location: zip, little: "true" });
   partNumbers.forEach((part, index) => params.set(`parts.${index}`, part));
 
@@ -695,12 +687,14 @@ export async function getPickupAvailability(zip: string, partNumbers: string[]) 
   let response = await fetch(url, {
     headers: HEADERS,
     cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
   });
 
   if (!response.ok && [429, 500, 503, 541].includes(response.status)) {
     response = await fetch(url, {
       headers: HEADERS,
       cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
     });
   }
 
@@ -752,7 +746,7 @@ export async function getPickupAvailability(zip: string, partNumbers: string[]) 
         pickupDisplay: availability.pickupDisplay,
         pickupType: availability.pickupType,
         eligible: Boolean(availability.storePickEligible),
-        availableToday: /available today|today/i.test(quote) || availability.pickupDisplay === "available",
+        availableToday: /^(?:available )?today\b/i.test(quote.trim()) && availability.pickupDisplay !== "unavailable",
       });
     }
   }

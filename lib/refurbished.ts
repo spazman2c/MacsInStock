@@ -36,6 +36,7 @@ type ProductJsonLd = {
     price?: number;
     priceCurrency?: string;
     sku?: string;
+    availability?: string;
   }>;
 };
 
@@ -149,7 +150,8 @@ function firstMatch(source: string, pattern: RegExp) {
 function specsFromProduct(product: ProductJsonLd): RefurbishedMac | undefined {
   const title = cleanText(product.name);
   const url = product.url;
-  const sku = product.offers?.[0]?.sku;
+  const offer = product.offers?.find((item) => !item.availability || /(?:^|[\/#])InStock$/i.test(item.availability));
+  const sku = offer?.sku;
 
   if (!title || !url || !sku) return undefined;
 
@@ -160,7 +162,7 @@ function specsFromProduct(product: ProductJsonLd): RefurbishedMac | undefined {
   const memory = firstMatch(combined, /(\d+(?:\.\d+)?\s?(?:GB|TB))\s+unified memory/i)?.replace(/\s/g, "");
   const capacity = firstMatch(combined, /(\d+(?:\.\d+)?\s?(?:GB|TB))\s+SSD/i)?.replace(/\s/g, "");
   const chip = firstMatch(combined, /(Apple\s+M\d(?:\s?(?:Pro|Max|Ultra))?\s+chip(?:\s+with\s+\d+[- ]Core CPU\s+and\s+\d+[- ]Core GPU)?)/i);
-  const price = product.offers?.[0]?.price;
+  const price = offer?.price;
 
   return {
     id: sku,
@@ -182,11 +184,13 @@ function specsFromProduct(product: ProductJsonLd): RefurbishedMac | undefined {
 
 function productsFromBootstrap(html: string) {
   const objectSource = extractBalancedObject(html, "window.REFURB_GRID_BOOTSTRAP");
-  if (!objectSource) return [];
+  if (!objectSource) return null;
 
   const bootstrap = JSON.parse(objectSource) as RefurbishedBootstrap;
 
-  return (bootstrap.tiles ?? [])
+  if (!Array.isArray(bootstrap.tiles)) return null;
+
+  return bootstrap.tiles
     .map((tile): RefurbishedMac | undefined => {
       const title = cleanText(tile.title);
       const sku = tile.partNumber;
@@ -258,25 +262,27 @@ export async function getRefurbishedCatalog(): Promise<{
   const response = await fetch(REFURBISHED_URL, {
     headers: HEADERS,
     next: { revalidate: 60 },
+    signal: AbortSignal.timeout(8_000),
   });
 
   if (!response.ok) throw new Error(`Apple refurbished page returned ${response.status}`);
 
   const html = await response.text();
-  const products = productsFromBootstrap(html);
-  const fallbackProducts = products.length ? products : extractJsonLdProducts(html);
+  const grid = productsFromBootstrap(html);
+  const products = grid?.length ? grid : extractJsonLdProducts(html);
+  if (!grid && !products.length) throw new Error("Apple’s refurbished catalog could not be read.");
 
   return {
     checkedAt: new Date().toISOString(),
     sourceUrl: REFURBISHED_URL,
-    products: fallbackProducts,
+    products: products,
     filterOptions: {
       models: ALL_REFURBISHED_MODELS,
-      sizes: unique(fallbackProducts.map((product) => product.size)),
-      releaseYears: unique(fallbackProducts.map((product) => product.releaseYear)).sort().reverse(),
-      finishes: unique(fallbackProducts.map((product) => product.finish)),
-      memory: unique(fallbackProducts.map((product) => product.memory)),
-      capacity: unique(fallbackProducts.map((product) => product.capacity)),
+      sizes: unique(products.map((product) => product.size)),
+      releaseYears: unique(products.map((product) => product.releaseYear)).sort().reverse(),
+      finishes: unique(products.map((product) => product.finish)),
+      memory: unique(products.map((product) => product.memory)),
+      capacity: unique(products.map((product) => product.capacity)),
     },
   };
 }
