@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@vercel/analytics";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -97,7 +98,10 @@ export function RefurbishedInventory() {
   }, [alerts, data, playAlarm]);
 
   const toggleAlert = useCallback((id: string) => {
-    if (!alerts[id]) void playAlarm();
+    if (!alerts[id]) {
+      void playAlarm();
+      track("Stock Alert Enabled", { inventory: "refurbished" });
+    }
     setAlerts((current) => ({ ...current, [id]: !current[id] }));
   }, [alerts, playAlarm]);
 
@@ -117,7 +121,8 @@ export function RefurbishedInventory() {
       cell: ({ row: { original: product } }) => (
         <div className="productCell">
           {product.image ? <img src={product.image} width={52} height={40} alt="" loading="lazy" /> : null}
-          <a href={product.url} target="_blank" rel="noreferrer" className="tableModel" aria-label={`View ${product.title} on Apple`}>
+          <a href={product.url} target="_blank" rel="noreferrer" className="tableModel" aria-label={`View ${product.title} on Apple`}
+            onClick={() => track("Apple Product Click", { inventory: "refurbished" })}>
             <strong>{product.model}</strong><small>{product.chip || product.title}</small>
           </a>
         </div>
@@ -183,7 +188,10 @@ export function RefurbishedInventory() {
       <section className="inventorySection" aria-labelledby="refurb-inventory">
         <div className="sectionHeading inventoryHeading">
           <div><h2 id="refurb-inventory">Available to ship</h2><p>{data ? `${data.products.length} listings from the U.S. refurbished store` : "Shipping inventory from Apple’s U.S. store"}</p></div>
-          <button className="secondaryButton" type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> {loading ? "Refreshing…" : "Refresh stock"}</button>
+          <button className="secondaryButton" type="button" disabled={loading} onClick={() => {
+            track("Refurbished Refresh");
+            void load();
+          }}><RefreshCw size={16} aria-hidden="true" /> {loading ? "Refreshing…" : "Refresh stock"}</button>
         </div>
         <div className="inventoryPanel">
           {error ? <p className="inventoryNotice" role="alert">{error}{data ? " Showing the last successful results." : ""}</p> : null}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GuideCards } from "@/components/guide-cards";
+import { GuideInventoryLink } from "@/components/guide-inventory-link";
 import { JsonLd, SiteHeader } from "@/components/site-chrome";
 import { guides } from "@/lib/guides";
 import { pageMetadata, siteName, siteUrl } from "@/lib/site";
@@ -56,7 +57,7 @@ export default async function GuidePage({ params }: Props) {
               {section.link ? <Link className="sectionLink" href={section.link.href}>{section.link.label}</Link> : null}
             </section>
           ))}
-          <Link href={guide.inventory.href} className="button">{guide.inventory.label}</Link>
+          <GuideInventoryLink href={guide.inventory.href} label={guide.inventory.label} guide={guide.slug} />
         </article>
         <section className="guideSection">
           <div className="sectionHeading"><h2>More guides</h2></div>

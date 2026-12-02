@@ -25,3 +25,7 @@ npm start
 ```
 
 The app needs a Next.js host with server routes for Apple catalog and stock requests. The production canonical origin is set in `lib/site.ts`. Product family and guide URLs automatically appear in `/sitemap.xml`. Edit guide content in `lib/guides.ts`.
+
+## Vercel Web Analytics
+
+Enable Web Analytics in the Vercel project before deploying. Pageviews are collected automatically. On plans that support custom events, Analytics → Events shows `Pickup Check`, `Pickup Auto-Refresh Enabled`, `Stock Alert Enabled`, `Refurbished Refresh`, `Apple Product Click`, and `Guide Inventory Click` after visitors use those features. Event properties include only product families, inventory types, guide slugs, or lookup outcomes. Scheduled checks and initial catalog loads do not emit custom events.

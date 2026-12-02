@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { SiteAnalytics } from "@/components/site-analytics";
 import { SiteFooter } from "@/components/site-chrome";
 import { siteName, siteUrl } from "@/lib/site";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </Script>
         {children}
         <SiteFooter />
+        <SiteAnalytics />
       </body>
     </html>
   );

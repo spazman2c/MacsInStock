@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@vercel/analytics";
 import { CalendarClock, ChevronDown, MapPin, SlidersHorizontal } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -102,13 +103,13 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
     }
   }, [familyQuery]);
 
-  const runSearch = useCallback(async (value: string, background = false) => {
+  const runSearch = useCallback(async (value: string, source: "manual" | "saved" | "automatic") => {
     const lookupZip = normalizeZip(value);
     if (!lookupZip) {
       setLookupError("Enter a valid U.S. ZIP code.");
       return;
     }
-    if (background && activeRequest.current) return;
+    if (source === "automatic" && activeRequest.current) return;
     activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
@@ -129,15 +130,24 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
         lastStockedAt: model.partNumber ? history[pickupHistoryKey(lookupZip, model.partNumber)] : undefined,
       })) });
       setCatalogError("");
+      if (source === "manual") {
+        const hasQuotes = payload.models.some((model) => model.stores.length > 0);
+        const incomplete = Boolean(payload.availabilityError || payload.missingFamilies.length);
+        const outcome = hasQuotes ? (incomplete ? "partial" : "quotes_returned") : "no_quotes";
+        track("Pickup Check", { family: slug ?? "all", outcome });
+      }
     } catch (error) {
-      if (!request.signal.aborted) setLookupError(error instanceof Error ? error.message : "Pickup check failed.");
+      if (!request.signal.aborted) {
+        setLookupError(error instanceof Error ? error.message : "Pickup check failed.");
+        if (source === "manual") track("Pickup Check", { family: slug ?? "all", outcome: "failed" });
+      }
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null;
         setLoading(false);
       }
     }
-  }, [familyQuery]);
+  }, [familyQuery, slug]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -152,7 +162,7 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
       setSavedZip(stored);
       setAutoRefresh(true);
       setZip(stored);
-      void runSearch(stored);
+      void runSearch(stored, "saved");
     }
     return () => {
       request.abort();
@@ -162,7 +172,7 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
 
   useEffect(() => {
     if (!autoRefresh || !savedZip || normalizeZip(zip) !== savedZip) return;
-    const timer = window.setInterval(() => void runSearch(savedZip, true), REFRESH_SECONDS * 1000);
+    const timer = window.setInterval(() => void runSearch(savedZip, "automatic"), REFRESH_SECONDS * 1000);
     return () => window.clearInterval(timer);
   }, [autoRefresh, runSearch, savedZip, zip]);
 
@@ -183,7 +193,7 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
     event.preventDefault();
     const normalized = normalizeZip(zip);
     if (normalized) setZip(normalized);
-    void runSearch(zip);
+    void runSearch(zip, "manual");
   }
 
   function toggleAutoRefresh() {
@@ -207,11 +217,15 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
     setSavedZip(normalized);
     setZip(normalized);
     setAutoRefresh(true);
-    if (data?.zip !== normalized) void runSearch(normalized);
+    track("Pickup Auto-Refresh Enabled", { family: slug ?? "all" });
+    if (data?.zip !== normalized) void runSearch(normalized, "saved");
   }
 
   const toggleAlert = useCallback((key: string, available: boolean) => {
-    if (!alerts[key]) void playAlarm(available);
+    if (!alerts[key]) {
+      void playAlarm(available);
+      track("Stock Alert Enabled", { inventory: "pickup" });
+    }
     setAlerts((current) => ({ ...current, [key]: !current[key] }));
   }, [alerts, playAlarm]);
 
@@ -265,7 +279,8 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
         return (
           <div className="productCell">
             {product ? <img src={productImage(product.slug)} alt="" width={52} height={40} loading="lazy" /> : null}
-            <a href={model.buyUrl} target="_blank" rel="noreferrer" className="tableModel" aria-label={`View ${model.title} on Apple`}>
+            <a href={model.buyUrl} target="_blank" rel="noreferrer" className="tableModel" aria-label={`View ${model.title} on Apple`}
+              onClick={() => track("Apple Product Click", { inventory: "pickup", family: model.family })}>
               <strong>{model.family}</strong>
               {detail ? <small>{detail}</small> : null}
             </a>
@@ -384,7 +399,7 @@ export function PickupInventory({ initialCatalog, family }: { initialCatalog: In
           <div className="pickupLabel"><span className="locationMark"><MapPin size={19} aria-hidden="true" /></span><div><strong>Local pickup</strong><span>{data?.zip ? `Last checked ${data.zip}` : "U.S. Apple Stores"}</span></div></div>
           <div className="zipActions">
             <label className="srOnly" htmlFor="zip">U.S. ZIP code</label>
-            <input id="zip" name="zip" autoComplete="postal-code" inputMode="numeric" maxLength={10} placeholder="ZIP code" required value={zip}
+            <input id="zip" autoComplete="postal-code" inputMode="numeric" maxLength={10} placeholder="ZIP code" required value={zip}
               onChange={(event) => setZip(event.target.value.replace(/[^\d -]/g, "").slice(0, 10))} />
             <button type="submit" disabled={loading}>{loading ? "Checking…" : "Check stock"}</button>
           </div>
